@@ -142,10 +142,10 @@ def parse_results(lines):
 
 
 def find_results_url(home_soup):
-    a = home_soup.find("a", string=re.compile(r"View Full Results", re.I))
-    if a and a.get("href"):
-        href = a["href"]
-        return href if href.startswith("http") else BASE + href
+    for a in home_soup.find_all("a", href=True):
+        if re.search(r"View Full Results", a.get_text(" ", strip=True), re.I):
+            href = a["href"]
+            return href if href.startswith("http") else BASE + href
     return None
 
 
