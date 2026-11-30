@@ -147,7 +147,7 @@ def parse_results(lines):
             name, team = split_name_team(blk[:k])
             rest = blk[k:]
             rows.append({"pos": pos, "name": name, "team": team,
-                         "time": rest[0], "gap": rest[1] if len(rest) > 1 else ""})
+                         "best": rest[0], "gap": rest[1] if len(rest) > 1 else ""})
             seen.add(pos)
         i = j if j > i else i + 1
     rows.sort(key=lambda r: r["pos"])
@@ -163,21 +163,29 @@ def find_results_url(home_soup):
 
 
 # --------------------------------------------------------------------- news
+def clean_text(t):
+    """Swap typographic characters the display fonts may not have."""
+    for a, b in (("\u2019", "'"), ("\u2018", "'"), ("\u201c", '"'), ("\u201d", '"'),
+                 ("\u2013", "-"), ("\u2014", "-"), ("\u00a0", " ")):
+        t = t.replace(a, b)
+    return t
+
+
 def parse_news(soup, limit=12):
+    """Home page news links read: date, series, headline."""
     items, seen = [], set()
     for a in soup.find_all("a", href=re.compile(r"/news/\d{4}/")):
         href = a["href"]
         url = href if href.startswith("http") else BASE + href
-        if url in seen:
-            continue
         strings = list(a.stripped_strings)
-        date = next((s for s in strings if re.match(r"^\d\d\.\d\d\.\d\d$", s)), "")
-        rest = [s for s in strings if s != date]
-        if not rest:
+        if url in seen or not strings or not re.match(r"^\d\d\.\d\d\.\d\d$", strings[0]):
             continue
-        series = rest[1] if len(rest) > 1 else ""
+        rest = strings[1:]
+        if len(rest) < 2:
+            continue
+        series, title = rest[0], rest[-1]
         support = re.search(r"Supersport|Sportbike|Superstock|Moto4|Junior|Cup", series, re.I)
-        items.append({"date": date, "title": rest[0], "series": series,
+        items.append({"date": strings[0], "title": clean_text(title), "series": series,
                       "bsb": bool(re.search(r"Superbike|BSB", series, re.I)) and not support,
                       "url": url})
         seen.add(url)
@@ -289,11 +297,7 @@ def main():
     section("results", results)
 
     def news():
-        try:
-            items = parse_news(soup_of(fetch(BASE + "/news", "news")))
-        except Exception:
-            items = []
-        return items or parse_news(get_home())
+        return parse_news(get_home())
 
     section("news", news)
     section("calendar", lambda: build_calendar(now.date()))
