@@ -2,12 +2,13 @@ name: Update BSB data
 
 on:
   schedule:
-    - cron: "17 */3 * * *"   # every 3 hours
-  workflow_dispatch:          # lets you run it manually from the Actions tab
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
-  concurrency:
+
+concurrency:
   group: bsb-update
   cancel-in-progress: false
 
@@ -29,7 +30,7 @@ jobs:
           path: debug/
           retention-days: 3
           if-no-files-found: ignore
-            - name: Commit changes
+      - name: Commit changes
         run: |
           git config user.name "bsb-bot"
           git config user.email "bsb-bot@users.noreply.github.com"
