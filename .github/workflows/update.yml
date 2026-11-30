@@ -7,6 +7,9 @@ on:
 
 permissions:
   contents: write
+  concurrency:
+  group: bsb-update
+  cancel-in-progress: false
 
 jobs:
   update:
@@ -26,9 +29,13 @@ jobs:
           path: debug/
           retention-days: 3
           if-no-files-found: ignore
-      - name: Commit changes
+            - name: Commit changes
         run: |
           git config user.name "bsb-bot"
           git config user.email "bsb-bot@users.noreply.github.com"
           git add data/bsb.json
-          git diff --cached --quiet || (git commit -m "Update BSB data" && git push)
+          if ! git diff --cached --quiet; then
+            git commit -m "Update BSB data"
+            git pull --rebase origin main
+            git push
+          fi
