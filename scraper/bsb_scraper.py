@@ -110,6 +110,18 @@ def parse_standings(lines, teams=False):
     return out
 
 
+def parse_team_table(soup):
+    out = []
+    for tr in soup.select("table.results tr"):
+        pos, name, pts = tr.select_one("td.pos"), tr.select_one("td.name"), tr.select_one("td.points")
+        if not (pos and name and pts):
+            continue
+        p, n, t = to_int(pos.get_text()), name.get_text(" ", strip=True), to_int(pts.get_text())
+        if p is not None and n and t is not None:
+            out.append({"pos": p, "team": n, "pts": t})
+    return out[:20]
+
+
 # ------------------------------------------------------------------ results
 def parse_results(lines):
     title = None
@@ -117,6 +129,7 @@ def parse_results(lines):
         m = re.match(r"^(.+?)\s+-\s+Round\s+(\d+)\s+-\s+(Race\s*\d)$", ln, re.I)
         if m:
             title = {"venue": m.group(1), "round": int(m.group(2)), "race": m.group(3)}
+            lines = lines[lines.index(ln) + 1:]
             break
     rows, seen, i = [], set(), 0
     while i < len(lines):
@@ -142,10 +155,10 @@ def parse_results(lines):
 
 
 def find_results_url(home_soup):
-    for a in home_soup.find_all("a", href=True):
-        if re.search(r"View Full Results", a.get_text(" ", strip=True), re.I):
-            href = a["href"]
-            return href if href.startswith("http") else BASE + href
+    a = home_soup.find("a", string=re.compile(r"View Full Results", re.I))
+    if a and a.get("href"):
+        href = a["href"]
+        return href if href.startswith("http") else BASE + href
     return None
 
 
@@ -261,16 +274,16 @@ def main():
             home["s"] = soup_of(fetch(BASE + "/", "home"))
         return home["s"]
 
-    section("riders", lambda: parse_standings(text_lines(soup_of(fetch(BASE + "/standings", "standings"))))
-            or parse_standings(text_lines(get_home())))
-    section("teams", lambda: parse_standings(text_lines(soup_of(fetch(BASE + "/standings/team", "standings_team"))), teams=True))
+    # /standings and /results are empty shells filled in by JavaScript, so the
+    # rider standings (top 12) and last race result (top 10) come from the home page.
+    section("riders", lambda: parse_standings(text_lines(get_home())))
+    section("teams", lambda: parse_team_table(soup_of(fetch(BASE + "/standings/team", "standings_team"))))
 
     def results():
-        url = find_results_url(get_home())
-        if not url:
-            raise ValueError("no 'View Full Results' link on home page")
-        res = parse_results(text_lines(soup_of(fetch(url, "results"))))
-        res["source"] = url
+        res = parse_results(text_lines(get_home()))
+        link = find_results_url(get_home())
+        if link:
+            res["source"] = link
         return res if res["rows"] else None
 
     section("results", results)
