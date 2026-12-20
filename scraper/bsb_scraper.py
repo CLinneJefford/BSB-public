@@ -273,7 +273,9 @@ def official_rounds(year, tag_year=True):
             local = dt.datetime.fromisoformat(s["DateTime"])
             races.append({"race": (s.get("Name") or "").strip(), "date": local.date().isoformat(),
                           "utc": iso_z(local_to_utc(local, s.get("Timezone")))})
-        if races:
+        # A BSB weekend has Race 1, 2 and 3. Before the timetable is published the site lists a
+        # single placeholder "Race" per weekend: ignore that and use the dated fallback instead.
+        if len(races) >= 3:
             lat, lon = venue_coords(rnd.get("Venue"))
             out.append({"venue": rnd.get("Venue"), "lat": lat, "lon": lon, "races": races})
     return out
