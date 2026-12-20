@@ -14,8 +14,12 @@ jobs:
           import re, json, urllib.request
           UA = {"User-Agent": "Mozilla/5.0 (compatible; BSB-Halo-relay/1.0; personal desk display)"}
           LOC = "https://msvwebbsb.z33.web.core.windows.net"
+          import gzip
           def get(u):
-              return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read().decode("utf-8-sig", "replace")
+              raw = urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read()
+              if raw[:2] == b"\x1f\x8b":
+                  raw = gzip.decompress(raw)
+              return raw.decode("utf-8-sig")
           paths = ["/json/results/2026/42/_standings_new.json",
                    "/json/results/2026/42/_standings.json",
                    "/json/results/2026/42/_rounds.json",
