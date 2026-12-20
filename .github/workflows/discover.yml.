@@ -1,0 +1,44 @@
+name: Discover BSB data endpoints
+
+on:
+  workflow_dispatch:
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find where the standings page loads its data
+        run: |
+          mkdir -p discover
+          python3 - <<'PY'
+          import re, urllib.request
+          from urllib.parse import urljoin
+          UA = {"User-Agent": "Mozilla/5.0 (compatible; BSB-Halo-relay/1.0; personal desk display)"}
+          def get(u):
+              return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read().decode("utf-8", "replace")
+          page = "https://www.britishsuperbike.com/standings"
+          html = get(page)
+          scripts = [urljoin(page, s) for s in re.findall(r'<script[^>]+src="([^"]+)"', html)]
+          scripts = [s for s in scripts if "britishsuperbike.com" in s]
+          print("SITE SCRIPTS:", scripts)
+          pat_path = re.compile(r'''["'`](/[A-Za-z0-9_\-./]*(?:api|standing|result|rider|json|ajax|data|feed)[A-Za-z0-9_\-./?=&{}$+%]*)["'`]''', re.I)
+          pat_url = re.compile(r'https?://[A-Za-z0-9_\-./?=&{}$+%:]+')
+          found = set()
+          for i, u in enumerate(scripts):
+              try:
+                  js = get(u)
+              except Exception as e:
+                  print("FAILED", u, e); continue
+              open(f"discover/script{i}.js", "w", encoding="utf-8").write(js)
+              for m in pat_path.findall(js): found.add(("path", m))
+              for m in pat_url.findall(js):
+                  if "britishsuperbike" in m or "api" in m.lower(): found.add(("url", m))
+          print("---- CANDIDATE ENDPOINTS ----")
+          for kind, v in sorted(found): print(kind, v)
+          open("discover/endpoints.txt", "w").write("\n".join(f"{k} {v}" for k, v in sorted(found)))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discover
+          path: discover/
+          retention-days: 3
