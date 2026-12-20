@@ -7,44 +7,40 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: Download the JSON files and show how the site uses them
+      - name: Download the BSB JSON files
         run: |
           mkdir -p discover
           python3 - <<'PY'
-          import re, urllib.request
-          from urllib.parse import urljoin
+          import re, json, urllib.request
           UA = {"User-Agent": "Mozilla/5.0 (compatible; BSB-Halo-relay/1.0; personal desk display)"}
-          BASE = "https://www.britishsuperbike.com"
+          LOC = "https://msvwebbsb.z33.web.core.windows.net"
           def get(u):
-              return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read().decode("utf-8", "replace")
-          paths = ["/_standings.json?v=1", "/_standings_new.json?v=1", "/_rounds.json?v=1", "/_year.json?v=1",
-                   "/json/_rounds.json?v=1", "/json/results/5984.json", "/json/results/5984"]
+              return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read().decode("utf-8-sig", "replace")
+          paths = ["/json/results/2026/42/_standings_new.json",
+                   "/json/results/2026/42/_standings.json",
+                   "/json/results/2026/42/_rounds.json",
+                   "/json/results/2026/5984.json",
+                   "/json/news/2026/_year.json",
+                   "/json/_rounds.json"]
           for p in paths:
               print("=====", p)
               try:
-                  txt = get(BASE + p)
-                  open("discover/" + re.sub(r"[^A-Za-z0-9]+", "_", p) + ".txt", "w", encoding="utf-8").write(txt)
+                  txt = get(LOC + p + "?v=1")
+                  open("discover/" + re.sub(r"[^A-Za-z0-9]+", "_", p).strip("_") + ".json", "w", encoding="utf-8").write(txt)
                   print(len(txt), "bytes")
-                  print(txt[:1200])
+                  try:
+                      data = json.loads(txt)
+                      if isinstance(data, list):
+                          print("LIST of", len(data), "items. FIRST ITEM:")
+                          print(json.dumps(data[0], indent=None)[:1800])
+                          if len(data) > 1: print("SECOND ITEM:\n" + json.dumps(data[1], indent=None)[:900])
+                      elif isinstance(data, dict):
+                          print("OBJECT keys:", list(data.keys())[:30])
+                          print(json.dumps(data, indent=None)[:2500])
+                  except Exception as e:
+                      print("(not JSON)", txt[:1500])
               except Exception as e:
                   print("FAILED", e)
-          page = BASE + "/standings"
-          html = get(page)
-          scripts = [urljoin(page, s) for s in re.findall(r'<script[^>]+src="([^"]+)"', html)]
-          scripts = [s for s in scripts if "britishsuperbike.com" in s]
-          out = []
-          for i, u in enumerate(scripts):
-              try:
-                  js = get(u)
-              except Exception as e:
-                  print("FAILED", u, e); continue
-              for key in ["_standings", "_rounds", "/json/results/", "/json/news/", "FullStandings"]:
-                  for n, m in enumerate(re.finditer(re.escape(key), js)):
-                      if n >= 3: break
-                      out.append("##### " + key + " in script" + str(i) + "\n" + js[max(0, m.start() - 200): m.end() + 250].replace("\n", " "))
-          print("=========== HOW THE SCRIPTS USE THEM ===========")
-          print("\n\n".join(out))
-          open("discover/script_contexts.txt", "w", encoding="utf-8").write("\n\n".join(out))
           PY
       - uses: actions/upload-artifact@v4
         with:
