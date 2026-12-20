@@ -7,35 +7,44 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: Find where the standings page loads its data
+      - name: Download the JSON files and show how the site uses them
         run: |
           mkdir -p discover
           python3 - <<'PY'
           import re, urllib.request
           from urllib.parse import urljoin
           UA = {"User-Agent": "Mozilla/5.0 (compatible; BSB-Halo-relay/1.0; personal desk display)"}
+          BASE = "https://www.britishsuperbike.com"
           def get(u):
               return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read().decode("utf-8", "replace")
-          page = "https://www.britishsuperbike.com/standings"
+          paths = ["/_standings.json?v=1", "/_standings_new.json?v=1", "/_rounds.json?v=1", "/_year.json?v=1",
+                   "/json/_rounds.json?v=1", "/json/results/5984.json", "/json/results/5984"]
+          for p in paths:
+              print("=====", p)
+              try:
+                  txt = get(BASE + p)
+                  open("discover/" + re.sub(r"[^A-Za-z0-9]+", "_", p) + ".txt", "w", encoding="utf-8").write(txt)
+                  print(len(txt), "bytes")
+                  print(txt[:1200])
+              except Exception as e:
+                  print("FAILED", e)
+          page = BASE + "/standings"
           html = get(page)
           scripts = [urljoin(page, s) for s in re.findall(r'<script[^>]+src="([^"]+)"', html)]
           scripts = [s for s in scripts if "britishsuperbike.com" in s]
-          print("SITE SCRIPTS:", scripts)
-          pat_path = re.compile(r'''["'`](/[A-Za-z0-9_\-./]*(?:api|standing|result|rider|json|ajax|data|feed)[A-Za-z0-9_\-./?=&{}$+%]*)["'`]''', re.I)
-          pat_url = re.compile(r'https?://[A-Za-z0-9_\-./?=&{}$+%:]+')
-          found = set()
+          out = []
           for i, u in enumerate(scripts):
               try:
                   js = get(u)
               except Exception as e:
                   print("FAILED", u, e); continue
-              open(f"discover/script{i}.js", "w", encoding="utf-8").write(js)
-              for m in pat_path.findall(js): found.add(("path", m))
-              for m in pat_url.findall(js):
-                  if "britishsuperbike" in m or "api" in m.lower(): found.add(("url", m))
-          print("---- CANDIDATE ENDPOINTS ----")
-          for kind, v in sorted(found): print(kind, v)
-          open("discover/endpoints.txt", "w").write("\n".join(f"{k} {v}" for k, v in sorted(found)))
+              for key in ["_standings", "_rounds", "/json/results/", "/json/news/", "FullStandings"]:
+                  for n, m in enumerate(re.finditer(re.escape(key), js)):
+                      if n >= 3: break
+                      out.append("##### " + key + " in script" + str(i) + "\n" + js[max(0, m.start() - 200): m.end() + 250].replace("\n", " "))
+          print("=========== HOW THE SCRIPTS USE THEM ===========")
+          print("\n\n".join(out))
+          open("discover/script_contexts.txt", "w", encoding="utf-8").write("\n\n".join(out))
           PY
       - uses: actions/upload-artifact@v4
         with:
